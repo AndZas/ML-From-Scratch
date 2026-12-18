@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Как карточки перестраиваются в CSS Grid</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #172849;
+      background: #eaf0f9;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      max-width: 1032px;
+      margin: 0 auto;
+      padding: clamp(16px, 4vw, 36px);
+    }
+    h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.45rem); line-height: 1.13; }
+    header p { margin: 8px 0 0; color: #475b7a; }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content max-content;
+      align-items: end;
+      gap: 20px;
+      margin: 24px 0 14px;
+      padding: 14px 18px;
+      border: 1px solid #c9d5e8;
+      border-radius: 12px;
+      background: #fff;
+    }
+    .control { display: grid; gap: 7px; }
+    .width-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+    label { font-size: .88rem; font-weight: 650; }
+    input[type="range"] { width: 100%; margin: 6px 0; accent-color: #235acf; }
+    select {
+      min-height: 36px;
+      padding: 3px 9px;
+      border: 1px solid #b1c2dd;
+      border-radius: 6px;
+      color: #172849;
+      background: #fff;
+      font: inherit;
+    }
+    output, .metrics { font-variant-numeric: tabular-nums; }
+    .metrics { margin: 0 0 12px; color: #304562; font-size: .92rem; }
+    .stage {
+      overflow-x: auto;
+      min-height: 270px;
+      padding: 12px;
+      border: 1px solid #c9d5e8;
+      border-radius: 12px;
+      background: #dce7f8;
+    }
+    .cards {
+      display: grid;
+      width: var(--container-width, 640px);
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      outline: 1px dashed #7494c9;
+      outline-offset: 3px;
+    }
+    .cards[data-mode="auto-fill"] {
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    }
+    .card {
+      min-width: 0;
+      min-height: 65px;
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      border: 1px solid #aebfe0;
+      border-left: 4px solid var(--card-color, #235acf);
+      border-radius: 8px;
+      background: #fff;
+      font-weight: 650;
+    }
+    .card:nth-child(3n + 2) { --card-color: #4d59ad; }
+    .card:nth-child(3n + 3) { --card-color: #087a68; }
+    .card[hidden] { display: none; }
+    .legend { margin: 10px 0 0; color: #475b7a; font-size: .9rem; }
+    @media (max-width: 590px) {
+      .controls { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .width-control { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Как карточки перестраиваются в CSS Grid</h1>
+      <p>Меняй ширину контейнера и сравнивай количество и ширину колонок.</p>
+    </header>
+
+    <div class="controls">
+      <div class="control width-control">
+        <div class="width-label">
+          <label for="width">Ширина контейнера</label>
+          <output id="width-value" for="width">640 px</output>
+        </div>
+        <input id="width" type="range" min="240" max="840" step="1" value="640">
+      </div>
+      <div class="control">
+        <label for="mode">Режим</label>
+        <select id="mode">
+          <option value="auto-fit">auto-fit</option>
+          <option value="auto-fill">auto-fill</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="count">Карточек</label>
+        <select id="count">
+          <option value="6">6</option>
+          <option value="2">2</option>
+        </select>
+      </div>
+    </div>
+
+    <p class="metrics" id="metrics" aria-live="polite"></p>
+    <div class="stage">
+      <div class="cards" id="cards" data-mode="auto-fit" aria-label="Сетка карточек">
+        <div class="card">Задачи</div>
+        <div class="card">Календарь</div>
+        <div class="card">Документы</div>
+        <div class="card">Заметки</div>
+        <div class="card">Ссылки</div>
+        <div class="card">Архив</div>
+      </div>
+    </div>
+    <p class="legend">Пунктир — граница контейнера. Минимум колонки 180 px, промежуток 16 px.</p>
+  </main>
+  <script>
+    const width = document.querySelector('#width');
+    const mode = document.querySelector('#mode');
+    const count = document.querySelector('#count');
+    const widthValue = document.querySelector('#width-value');
+    const metrics = document.querySelector('#metrics');
+    const grid = document.querySelector('#cards');
+    const cards = Array.from(grid.children);
+    const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+
+    function render() {
+      const containerWidth = width.valueAsNumber;
+      const cardCount = Number(count.value);
+
+      grid.style.setProperty('--container-width', containerWidth + 'px');
+      grid.dataset.mode = mode.value;
+      cards.forEach((card, index) => {
+        card.hidden = index >= cardCount;
+      });
+
+      const tracks = getComputedStyle(grid).gridTemplateColumns.split(' ');
+      const activeTracks = tracks.filter(track => parseFloat(track) > 0);
+      const cardWidth = cards[0].getBoundingClientRect().width;
+      widthValue.textContent = containerWidth + ' px';
+      metrics.textContent = [
+        'Видимых колонок: ' + activeTracks.length,
+        'Ширина карточки: ' + number.format(cardWidth) + ' px',
+      ].join(' · ');
+    }
+
+    width.addEventListener('input', render);
+    mode.addEventListener('change', render);
+    count.addEventListener('change', render);
+    render();
+  </script>
+</body>
+</html>
